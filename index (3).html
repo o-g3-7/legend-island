@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>جزيرة الأساطير - Legend Island</title>
+<style>
+* { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+html, body {
+margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+background: #0b1622; font-family: system-ui, -apple-system, sans-serif; color: #fff;
+}
+canvas { display: block; width: 100vw; height: 100vh; }
+/* الشريط العلوي */
+.hud-top {
+position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
+display: flex; justify-content: space-between; align-items: center; gap: 8px;
+pointer-events: none;
+}
+.pill {
+pointer-events: auto;
+background: rgba(15, 25, 40, 0.78); border: 1px solid rgba(255,255,255,0.18);
+backdrop-filter: blur(8px); padding: 7px 12px; border-radius: 999px;
+font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+}
+.btn {
+pointer-events: auto; cursor: pointer; border: 0; border-radius: 14px;
+padding: 10px 16px; font-weight: 800; font-size: 14px; color: #fff;
+background: linear-gradient(135deg, #2563eb, #06b6d4);
+box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+.btn.gold { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.btn.green { background: linear-gradient(135deg, #10b981, #059669); }
+.btn.ghost { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); }
+/* الشاشات */
+.overlay {
+position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+align-items: center; justify-content: center; gap: 14px; padding: 20px;
+background: radial-gradient(circle at top, rgba(30,64,175,0.78), rgba(8,14,24,0.95));
+text-align: center;
+}
+.hidden { display: none !important; }
+.card {
+width: min(500px, 95vw); background: rgba(15, 23, 42, 0.92);
+border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 18px;
+}
+.outfits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.outfit-item {
+background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+border-radius: 14px; padding: 10px; text-align: right; cursor: pointer;
+}
+.outfit-item.active { border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24; }
+.stage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+/* تحكم الموبايل والآيباد */
+#stick-base {
+position: fixed; left: 26px; bottom: 26px; width: 126px; height: 126px;
+border-radius: 50%; background: rgba(59, 130, 246, 0.22);
+border: 2px solid rgba(147, 197, 253, 0.55); z-index: 9;
+}
+#stick-knob {
+position: absolute; left: 37px; top: 37px; width: 52px; height: 52px;
+border-radius: 50%; background: rgba(96, 165, 250, 0.85);
+box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
+.actions {
+position: fixed; right: 22px; bottom: 24px; z-index: 9;
+display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+}
+.row-btns { display: flex; gap: 10px; align-items: center; }
+.pad {
+border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
+color: #fff; font-weight: 900; display: flex; align-items: center; justify-content: center;
+cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+}
+#btn-attack { width: 88px; height: 88px; background: rgba(239, 68, 68, 0.88); font-size: 15px; }
+#btn-super { width: 64px; height: 64px; background: rgba(234, 179, 8, 0.9); color: #111; font-size: 12px; }
+#btn-dash { width: 64px; height: 64px; background: rgba(16, 185, 129, 0.9); font-size: 13px; }
+#btn-pickup {
+position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 11;
+background: rgba(245, 158, 11, 0.95); color: #111; border: 0; border-radius: 999px;
+padding: 10px 18px; font-weight: 900; font-size: 14px; cursor: pointer;
+}
+.toast {
+position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 12;
+background: rgba(15,23,42,0.92); border: 1px solid rgba(251,191,36,0.6);
+padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud-top">
+<div style="display:flex; gap:8px; flex-wrap:wrap;">
+<div class="pill">❤️ <span id="hp-txt">100</span></div>
+<div class="pill">🛡️ <span id="shield-txt">0</span></div>
+<div class="pill">🪙 <span id="gold-txt">0</span></div>
+<div class="pill">🪵 <span id="wood-txt">0</span></div>
+<div class="pill">🌊 مرحلة <span id="wave-txt">1</span></div>
+</div>
+<div style="display:flex; gap:8px;">
+<div class="pill" id="weapon-txt">سيف (عادي)</div>
+<button class="btn ghost" id="btn-lobby" style="padding:7px 12px; font-size:12px;">خروج</button>
+</div>
+</div>
+<div class="toast hidden" id="toast"></div>
+<div id="stick-base"><div id="stick-knob"></div></div>
+<div class="actions">
+<div class="row-btns">
+<button class="pad" id="btn-super">سوبر 0%</button>
+<button class="pad" id="btn-dash">اندفاع</button>
+</div>
+<button class="pad" id="btn-attack">هجوم</button>
+</div>
+<button id="btn-pickup" class="hidden">التقاط الصندوق</button>
+<!-- شاشة اللوبي -->
+<div class="overlay" id="screen-lobby">
+<div class="card">
+<h1 style="margin:0 0 6px; font-size:26px;">جزيرة الأساطير</h1>
+<p style="margin:0 0 14px; color:#cbd5e1; font-size:13px;">
+منظور خلفي • عصا يسار ثابتة • سحب في المنتصف للالتفاف • تكسير الأشجار والجدران والأسطح
+</p>
+<div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+<button class="btn gold" id="btn-play">ابدأ المغامرة</button>
+<button class="btn ghost" id="btn-shop">الشخصيات والملابس</button>
+</div>
+</div>
+</div>
+<!-- متجر الشخصيات والملابس -->
+<div class="overlay hidden" id="screen-shop">
+<div class="card">
+<h2 style="margin:0 0 6px;">الشخصيات والملابس الأنيقة</h2>
+<div style="font-size:13px; color:#fbbf24;">رصيدك: <span id="shop-gold">0</span> ذهب</div>
+<div class="outfits" id="outfits-list"></div>
+<button class="btn ghost" id="btn-shop-back" style="margin-top:14px; width:100%;">رجوع</button>
+</div>
+</div>
+<!-- شاشة التطوير -->
+<div class="overlay hidden" id="screen-upgrade">
+<div class="card">
+<h2 style="margin:0 0 6px;">تطوير الأسلحة والدروع</h2>
+<div style="font-size:13px; color:#fbbf24; margin-bottom:10px;">رصيدك: <span id="upg-gold">0</span> ذهب</div>
+<div style="display:flex; flex-direction:column; gap:10px;">
+<button class="btn" id="btn-upg-weapon">ترقية السلاح (المستوى <span id="lvl-w">1</span>) — <span id="cost-w">70</span> ذهب</button>
+<button class="btn green" id="btn-upg-armor">ترقية الدرع (المستوى <span id="lvl-a">1</span>) — <span id="cost-a">70</span> ذهب</button>
+</div>
+<button class="btn ghost" id="btn-upg-back" style="margin-top:14px; width:100%;">رجوع لشاشة المرحلة</button>
+</div>
+</div>
+<!-- شاشة الخروج من المرحلة -->
+<div class="overlay hidden" id="screen-end">
+<div class="card">
+<h2 id="end-title" style="margin:0 0 8px;">نهاية المرحلة</h2>
+<p id="end-stats" style="color:#cbd5e1; font-size:14px; line-height:1.8;"></p>
+<div class="stage-actions">
+<button class="btn green" id="btn-next-wave">المرحلة التالية</button>
+<button class="btn" id="btn-open-upgrade">تطوير الأسلحة والدروع</button>
+<button class="btn gold" id="btn-open-shop">شراء شخصيات/ملابس</button>
+<button class="btn ghost" id="btn-end-lobby">خروج للوبي</button>
+</div>
+</div>
+</div>
+<script>
+const WORLD_RADIUS = 1100;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+addEventListener('resize', resize); resize();
+const RARITIES = [
+{ name: 'عادي', color: '#9ca3af', mult: 1.0, shield: 15 },
+{ name: 'ممتاز', color: '#3b82f6', mult: 1.35, shield: 30 },
+{ name: 'أسطوري', color: '#f97316', mult: 1.8, shield: 50 },
+{ name: 'خرافي', color: '#ec4899', mult: 2.4, shield: 80 }
+];
+const WEAPONS = ['سيف', 'قوس', 'مسدس'];
+const OUTFITS = [
+{ id: 'scout', name: 'مغامر الجزيرة', cost: 0, primary: '#2b3a4a', accent: '#94a3b8' },
+{ id: 'royal', name: 'فارس ملكي', cost: 120, primary: '#4c1d95', accent: '#facc15' },
+{ id: 'shadow', name: 'صياد الليل', cost: 240, primary: '#18181b', accent: '#22d3ee' },
+{ id: 'mythic', name: 'أسطورة ذهبية', cost: 400, primary: '#92400e', accent: '#fde047' }
+];
+const state = {
+mode: 'lobby',
+gold: Number(localStorage.getItem('li_gold') || 100),
+wood: Number(localStorage.getItem('li_wood') || 0),
+weaponLvl: Number(localStorage.getItem('li_wlvl') || 1),
+armorLvl: Number(localStorage.getItem('li_alvl') || 1),
+ownedOutfits: JSON.parse(localStorage.getItem('li_outfits') || '["scout"]'),
+outfitId: localStorage.getItem('li_outfit') || 'scout',
+wave: 1, kills: 0, runGold: 0, waveCleared: false,
+player: { x: 0, z: 0, yaw: 0, hp: 100, shield: 20, superCharge: 0, dashCd: 0, atkCd: 0, walkPhase: 0 },
+weapon: { type: 'سيف', rarity: 0 },
+enemies: [], bullets: [], drops: [], props: [], grass: [], particles: [],
+moveVec: { x: 0, y: 0 },
+camTouch: { id: null, lastX: 0 },
+attackHeld: false
+};
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function showToast(msg) {
+toastEl.textContent = msg;
+toastEl.classList.remove('hidden');
+clearTimeout(toastTimer);
+toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 1800);
+}
+function saveEconomy() {
+localStorage.setItem('li_gold', state.gold);
+localStorage.setItem('li_wood', state.wood);
+localStorage.setItem('li_wlvl', state.weaponLvl);
+localStorage.setItem('li_alvl', state.armorLvl);
+localStorage.setItem('li_outfits', JSON.stringify(state.ownedOutfits));
+localStorage.setItem('li_outfit', state.outfitId);
+}
+function generateIsland() {
+state.grass = [];
+for (let i = 0; i < 180; i++) {
+const a = Math.random() * Math.PI * 2;
+const r = Math.sqrt(Math.random()) * (WORLD_RADIUS - 70);
+state.grass.push({
+x: Math.cos(a) * r, z: Math.sin(a) * r,
+h: 14 + Math.random() * 18, tall: Math.random() > 0.65, phase: Math.random() * 6
+});
+}
+state.props = [];
+const types = ['tree', 'wall', 'roof'];
+for (let i = 0; i < 42; i++) {
+const a = Math.random() * Math.PI * 2;
+const r = 160 + Math.random() * (WORLD_RADIUS - 260);
+const type = types[i % types.length];
+state.props.push({
+x: Math.cos(a) * r, z: Math.sin(a) * r, type,
+hp: type === 'roof' ? 110 : type === 'wall' ? 80 : 60,
+maxHp: type === 'roof' ? 110 : type === 'wall' ? 80 : 60,
+shake: 0
+});
+}
+}
+function spawnWave() {
+const count = 3 + state.wave * 2;
+for (let i = 0; i < count; i++) {
+const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+const dist = 360 + Math.random() * 280;
+state.enemies.push({
+x: Math.cos(ang) * dist, z: Math.sin(ang) * dist,
+hp: 45 + state.wave * 15, speed: 44 + Math.min(26, state.wave * 3),
+hitCd: 0, isBoss: (state.wave % 5 === 0 && i === 0), walkPhase: Math.random() * 6
+});
+}
+}
+function startGame(resetWave = true) {
+state.mode = 'playing';
+if (resetWave) {
+state.wave = 1; state.kills = 0; state.runGold = 0;
+state.player = { x: 0, z: 0, yaw: 0, hp: 100, shield: 20 + (state.armorLvl - 1) * 15, superCharge: 0, dashCd: 0, atkCd: 0, walkPhase: 0 };
+state.weapon = { type: 'سيف', rarity: 0 };
+state.enemies = []; state.bullets = []; state.drops = []; state.particles = [];
+generateIsland();
+} else {
+state.player.hp = Math.min(100, state.player.hp + 25);
+state.player.shield = Math.min(100, state.player.shield + 20);
+}
+state.waveCleared = false;
+spawnWave();
+document.getElementById('screen-lobby').classList.add('hidden');
+document.getElementById('screen-end').classList.add('hidden');
+document.getElementById('screen-upgrade').classList.add('hidden');
+showToast(`المرحلة ${state.wave} بدأت!`);
+}
+function openStageExit(won) {
+state.mode = 'end';
+state.waveCleared = won;
+document.getElementById('end-title').textContent = won ? `أنهيت المرحلة ${state.wave}!` : 'سقط البطل!';
+document.getElementById('end-stats').innerHTML =
+`المرحلة: <b>${state.wave}</b> • المهزومون: <b>${state.kills}</b><br>ذهب الجولة: <b>+${state.runGold}</b> • خشب: <b>${state.wood}</b>`;
+document.getElementById('btn-next-wave').textContent = won ? 'المرحلة التالية' : 'إعادة المحاولة';
+document.getElementById('screen-end').classList.remove('hidden');
+}
+function renderShop() {
+document.getElementById('shop-gold').textContent = state.gold;
+const list = document.getElementById('outfits-list');
+list.innerHTML = '';
+OUTFITS.forEach(o => {
+const owned = state.ownedOutfits.includes(o.id);
+const active = state.outfitId === o.id;
+const div = document.createElement('div');
+div.className = 'outfit-item' + (active ? ' active' : '');
+div.innerHTML = `<div style="font-weight:800;">${o.name}</div>
+<div style="font-size:12px; color:#cbd5e1; margin-top:4px;">${active ? 'مرتدى الآن' : owned ? 'ارتداء' : o.cost + ' ذهب'}</div>`;
+div.onclick = () => {
+if (owned) { state.outfitId = o.id; saveEconomy(); renderShop(); }
+else if (state.gold >= o.cost) {
+state.gold -= o.cost; state.ownedOutfits.push(o.id); state.outfitId = o.id;
+saveEconomy(); renderShop(); showToast('تم شراء الطقم!');
+} else showToast('ذهبك غير كافٍ');
+};
+list.appendChild(div);
+});
+}
+function renderUpgrade() {
+const cw = state.weaponLvl * 70, ca = state.armorLvl * 70;
+document.getElementById('upg-gold').textContent = state.gold;
+document.getElementById('lvl-w').textContent = state.weaponLvl;
+document.getElementById('lvl-a').textContent = state.armorLvl;
+document.getElementById('cost-w').textContent = cw;
+document.getElementById('cost-a').textContent = ca;
+}
+// عصا تحكم ثابتة على اليسار
+const stickBase = document.getElementById('stick-base');
+const stickKnob = document.getElementById('stick-knob');
+let stickId = null;
+stickBase.addEventListener('touchstart', e => {
+const t = e.changedTouches[0]; stickId = t.identifier; updateStick(t);
+}, { passive: false });
+addEventListener('touchmove', e => {
+for (const t of e.changedTouches) {
+if (t.identifier === stickId) updateStick(t);
+if (t.identifier === state.camTouch.id) {
+state.player.yaw += (t.clientX - state.camTouch.lastX) * 0.0085;
+state.camTouch.lastX = t.clientX;
+}
+}
+}, { passive: false });
+addEventListener('touchend', e => {
+for (const t of e.changedTouches) {
+if (t.identifier === stickId) {
+stickId = null; state.moveVec = { x: 0, y: 0 };
+stickKnob.style.transform = 'translate(0px,0px)';
+}
+if (t.identifier === state.camTouch.id) state.camTouch.id = null;
+}
+});
+function updateStick(t) {
+const r = stickBase.getBoundingClientRect();
+const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+let dx = t.clientX - cx, dy = t.clientY - cy;
+const max = 38, len = Math.hypot(dx, dy) || 1;
+if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+stickKnob.style.transform = `translate(${dx}px,${dy}px)`;
+state.moveVec = { x: dx / max, y: dy / max };
+}
+// سحب في منتصف الشاشة للالتفاف
+canvas.addEventListener('pointerdown', e => {
+if (state.mode !== 'playing') return;
+if (e.clientX > 170 && e.clientX < innerWidth - 150) {
+state.camTouch = { id: e.pointerId, lastX: e.clientX };
+}
+});
+canvas.addEventListener('pointermove', e => {
+if (state.mode !== 'playing' || state.camTouch.id !== e.pointerId) return;
+state.player.yaw += (e.clientX - state.camTouch.lastX) * 0.0085;
+state.camTouch.lastX = e.clientX;
+});
+canvas.addEventListener('pointerup', e => { if (state.camTouch.id === e.pointerId) state.camTouch.id = null; });
+// أزرار التحكم
+const atkBtn = document.getElementById('btn-attack');
+atkBtn.addEventListener('pointerdown', () => state.attackHeld = true);
+addEventListener('pointerup', () => state.attackHeld = false);
+document.getElementById('btn-dash').onclick = () => {
+if (state.mode !== 'playing' || state.player.dashCd > 0) return;
+const p = state.player;
+p.x += Math.sin(p.yaw) * 105; p.z += Math.cos(p.yaw) * 105;
+p.dashCd = 1.3; showToast('اندفاع!');
+};
+document.getElementById('btn-super').onclick = () => {
+const p = state.player;
+if (state.mode !== 'playing' || p.superCharge < 100) return;
+p.superCharge = 0;
+state.enemies.forEach(en => { if (Math.hypot(en.x - p.x, en.z - p.z) < 300) en.hp -= 90; });
+state.props.forEach(pr => { if (Math.hypot(pr.x - p.x, pr.z - p.z) < 260) { pr.hp -= 80; pr.shake = 0.25; } });
+showToast('ضربة السوبر!');
+};
+const pickupBtn = document.getElementById('btn-pickup');
+pickupBtn.onclick = () => {
+const p = state.player;
+const idx = state.drops.findIndex(d => Math.hypot(d.x - p.x, d.z - p.z) < 80);
+if (idx === -1) return;
+const drop = state.drops.splice(idx, 1)[0];
+state.weapon = { type: drop.weapon, rarity: drop.rarity };
+p.shield = Math.min(100, p.shield + RARITIES[drop.rarity].shield);
+state.gold += drop.gold; state.runGold += drop.gold; saveEconomy();
+showToast(`التقطت ${drop.weapon} (${RARITIES[drop.rarity].name}) +${drop.gold} ذهب`);
+};
+// أزرار الشاشات
+document.getElementById('btn-play').onclick = () => startGame(true);
+document.getElementById('btn-shop').onclick = () => { renderShop(); document.getElementById('screen-shop').classList.remove('hidden'); };
+document.getElementById('btn-shop-back').onclick = () => document.getElementById('screen-shop').classList.add('hidden');
+document.getElementById('btn-lobby').onclick = () => { state.mode = 'lobby'; document.getElementById('screen-lobby').classList.remove('hidden'); };
+document.getElementById('btn-end-lobby').onclick = () => { document.getElementById('screen-end').classList.add('hidden'); document.getElementById('screen-lobby').classList.remove('hidden'); };
+document.getElementById('btn-next-wave').onclick = () => {
+if (state.waveCleared) { state.wave++; startGame(false); }
+else startGame(true);
+};
+document.getElementById('btn-open-upgrade').onclick = () => { renderUpgrade(); document.getElementById('screen-upgrade').classList.remove('hidden'); };
+document.getElementById('btn-upg-back').onclick = () => document.getElementById('screen-upgrade').classList.add('hidden');
+document.getElementById('btn-open-shop').onclick = () => { renderShop(); document.getElementById('screen-shop').classList.remove('hidden'); };
+document.getElementById('btn-upg-weapon').onclick = () => {
+const cost = state.weaponLvl * 70;
+if (state.gold >= cost) { state.gold -= cost; state.weaponLvl++; saveEconomy(); renderUpgrade(); showToast('تمت ترقية السلاح!'); }
+else showToast('ذهبك غير كافٍ');
+};
+document.getElementById('btn-upg-armor').onclick = () => {
+const cost = state.armorLvl * 70;
+if (state.gold >= cost) { state.gold -= cost; state.armorLvl++; state.player.shield = 100; saveEconomy(); renderUpgrade(); showToast('تمت ترقية الدرع!'); }
+else showToast('ذهبك غير كافٍ');
+};
+function fireWeapon() {
+const p = state.player;
+const r = RARITIES[state.weapon.rarity];
+const dmg = (state.weapon.type === 'سيف' ? 32 : state.weapon.type === 'قوس' ? 28 : 20) * r.mult * (1 + (state.weaponLvl - 1) * 0.2);
+state.bullets.push({
+x: p.x + Math.sin(p.yaw) * 20, z: p.z + Math.cos(p.yaw) * 20,
+vx: Math.sin(p.yaw) * (state.weapon.type === 'سيف' ? 250 : 500),
+vz: Math.cos(p.yaw) * (state.weapon.type === 'سيف' ? 250 : 500),
+life: state.weapon.type === 'سيف' ? 0.22 : 0.9, dmg, color: r.color
+});
+}
+function project(wx, wz, wy = 0) {
+const p = state.player;
+const dx = wx - p.x, dz = wz - p.z;
+const cos = Math.cos(-p.yaw), sin = Math.sin(-p.yaw);
+const rx = dx * cos - dz * sin, rz = dx * sin + dz * cos;
+const depth = rz + 230, scale = 360 / Math.max(90, depth);
+return { x: canvas.width * 0.5 + rx * scale, y: canvas.height * 0.68 - (wy * scale) + (rz * 0.22), scale, depth };
+}
+let last = performance.now();
+function loop(now) {
+const dt = Math.min(0.05, (now - last) / 1000);
+last = now;
+update(dt);
+draw(now / 1000);
+requestAnimationFrame(loop);
+}
+function spawnDebris(x, z, color) {
+for (let i = 0; i < 8; i++) {
+state.particles.push({
+x, z, y: 20, vx: (Math.random() - 0.5) * 140, vz: (Math.random() - 0.5) * 140,
+vy: 90 + Math.random() * 90, life: 0.65, color
+});
+}
+}
+function update(dt) {
+if (state.mode !== 'playing') return;
+const p = state.player;
+p.dashCd = Math.max(0, p.dashCd - dt);
+p.atkCd = Math.max(0, p.atkCd - dt);
+const forward = -state.moveVec.y, right = state.moveVec.x;
+const speed = 165;
+const nx = p.x + (Math.sin(p.yaw) * forward + Math.cos(p.yaw) * right) * speed * dt;
+const nz = p.z + (Math.cos(p.yaw) * forward - Math.sin(p.yaw) * right) * speed * dt;
+if (Math.hypot(nx, nz) < WORLD_RADIUS - 30) { p.x = nx; p.z = nz; }
+if (Math.hypot(forward, right) > 0.1) p.walkPhase += dt * 11;
+if (state.attackHeld && p.atkCd <= 0) {
+fireWeapon();
+p.atkCd = state.weapon.type === 'مسدس' ? 0.18 : 0.35;
+}
+// الطلقات ضد الأعداء والأجسام القابلة للتكسير
+for (let i = state.bullets.length - 1; i >= 0; i--) {
+const b = state.bullets[i];
+b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+let hit = false;
+for (const en of state.enemies) {
+if (Math.hypot(en.x - b.x, en.z - b.z) < (en.isBoss ? 44 : 28)) {
+en.hp -= b.dmg; hit = true; p.superCharge = Math.min(100, p.superCharge + 12); break;
+}
+}
+if (!hit) {
+for (let j = state.props.length - 1; j >= 0; j--) {
+const pr = state.props[j];
+if (Math.hypot(pr.x - b.x, pr.z - b.z) < 42) {
+pr.hp -= b.dmg; pr.shake = 0.18; hit = true;
+spawnDebris(pr.x, pr.z, pr.type === 'tree' ? '#78350f' : '#94a3b8');
+if (pr.hp <= 0) {
+state.wood += 12; state.gold += 8; state.runGold += 8; saveEconomy();
+if (Math.random() < 0.35) {
+state.drops.push({ x: pr.x, z: pr.z, fallY: 160, weapon: WEAPONS[Math.floor(Math.random()*3)], rarity: Math.floor(Math.random()*3), gold: 20 });
+}
+state.props.splice(j, 1);
+}
+break;
+}
+}
+}
+if (hit || b.life <= 0) state.bullets.splice(i, 1);
+}
+// الأعداء
+for (let i = state.enemies.length - 1; i >= 0; i--) {
+const en = state.enemies[i];
+en.hitCd = Math.max(0, en.hitCd - dt);
+en.walkPhase += dt * 7;
+const dx = p.x - en.x, dz = p.z - en.z, dist = Math.hypot(dx, dz) || 1;
+if (dist > 34) { en.x += (dx / dist) * en.speed * dt; en.z += (dz / dist) * en.speed * dt; }
+else if (en.hitCd <= 0) {
+let dmg = (en.isBoss ? 22 : 10) / (1 + (state.armorLvl - 1) * 0.12);
+if (p.shield > 0) { const abs = Math.min(p.shield, dmg); p.shield -= abs; dmg -= abs; }
+p.hp -= dmg; en.hitCd = 1.1;
+if (p.hp <= 0) { openStageExit(false); return; }
+}
+if (en.hp <= 0) {
+state.kills++;
+const g = en.isBoss ? 85 : 18;
+state.gold += g; state.runGold += g; saveEconomy();
+if (en.isBoss || Math.random() < 0.45) {
+const rarity = en.isBoss ? 3 : Math.min(3, Math.floor(Math.random() * (1 + state.wave * 0.4)));
+state.drops.push({ x: en.x, z: en.z, fallY: 180, weapon: WEAPONS[Math.floor(Math.random()*3)], rarity, gold: 25 + rarity * 15 });
+}
+state.enemies.splice(i, 1);
+}
+}
+// الصناديق
+let nearDrop = false;
+for (const d of state.drops) {
+if (d.fallY > 0) d.fallY = Math.max(0, d.fallY - 360 * dt);
+if (Math.hypot(d.x - p.x, d.z - p.z) < 80) nearDrop = true;
+}
+pickupBtn.classList.toggle('hidden', !nearDrop);
+// الشظايا
+for (let i = state.particles.length - 1; i >= 0; i--) {
+const pt = state.particles[i];
+pt.x += pt.vx * dt; pt.z += pt.vz * dt; pt.y = Math.max(0, pt.y + pt.vy * dt); pt.vy -= 260 * dt; pt.life -= dt;
+if (pt.life <= 0) state.particles.splice(i, 1);
+}
+if (state.enemies.length === 0) { openStageExit(true); return; }
+document.getElementById('hp-txt').textContent = Math.max(0, Math.ceil(p.hp));
+document.getElementById('shield-txt').textContent = Math.ceil(p.shield);
+document.getElementById('gold-txt').textContent = state.gold;
+document.getElementById('wood-txt').textContent = state.wood;
+document.getElementById('wave-txt').textContent = state.wave;
+document.getElementById('weapon-txt').textContent = `${state.weapon.type} (${RARITIES[state.weapon.rarity].name})`;
+document.getElementById('btn-super').textContent = `سوبر ${Math.floor(p.superCharge)}%`;
+}
+function draw(t) {
+const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+sky.addColorStop(0, '#0c4a6e'); sky.addColorStop(0.45, '#38bdf8');
+sky.addColorStop(0.46, '#166534'); sky.addColorStop(1, '#14532d');
+ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, canvas.height);
+// عشب كثيف متمايل
+for (const g of state.grass) {
+const pos = project(g.x, g.z, 0);
+if (pos.depth < 60 || pos.depth > 1300) continue;
+const sway = Math.sin(t * 2.5 + g.phase) * 4 * pos.scale;
+ctx.strokeStyle = g.tall ? '#22c55e' : '#4ade80';
+ctx.lineWidth = Math.max(1.5, 2.2 * pos.scale);
+ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(pos.x + sway, pos.y - g.h * pos.scale); ctx.stroke();
+}
+// أشجار وجدران وأسطح قابلة للتكسير
+for (const pr of state.props) {
+pr.shake = Math.max(0, pr.shake - 0.02);
+const sx = (Math.random() - 0.5) * pr.shake * 35;
+const pos = project(pr.x, pr.z, 0);
+if (pos.depth < 60) continue;
+const s = pos.scale;
+if (pr.type === 'tree') {
+ctx.fillStyle = '#5c3a21'; ctx.fillRect(pos.x - 8*s + sx, pos.y - 42*s, 16*s, 42*s);
+ctx.fillStyle = '#166534'; ctx.beginPath(); ctx.arc(pos.x + sx, pos.y - 58*s, 28*s, 0, Math.PI*2); ctx.fill();
+} else if (pr.type === 'wall') {
+ctx.fillStyle = '#64748b'; ctx.fillRect(pos.x - 30*s + sx, pos.y - 44*s, 60*s, 44*s);
+} else {
+ctx.fillStyle = '#475569'; ctx.fillRect(pos.x - 38*s + sx, pos.y - 36*s, 76*s, 36*s);
+ctx.fillStyle = '#9a3412'; ctx.fillRect(pos.x - 44*s + sx, pos.y - 54*s, 88*s, 20*s);
+}
+if (pr.hp < pr.maxHp) {
+ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(pos.x - 24*s, pos.y - 84*s, 48*s, 6*s);
+ctx.fillStyle = '#22c55e'; ctx.fillRect(pos.x - 24*s, pos.y - 84*s, 48*s * (pr.hp / pr.maxHp), 6*s);
+}
+}
+// الصناديق الساقطة على الأرض
+for (const d of state.drops) {
+const pos = project(d.x, d.z, d.fallY);
+const col = RARITIES[d.rarity].color;
+ctx.fillStyle = col;
+ctx.fillRect(pos.x - 16*pos.scale, pos.y - 26*pos.scale, 32*pos.scale, 26*pos.scale);
+ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+ctx.strokeRect(pos.x - 16*pos.scale, pos.y - 26*pos.scale, 32*pos.scale, 26*pos.scale);
+}
+// الهياكل العظمية الواقعية
+for (const en of state.enemies) {
+const pos = project(en.x, en.z, 0);
+const r = (en.isBoss ? 28 : 16) * pos.scale;
+const step = Math.sin(en.walkPhase) * r * 0.35;
+ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = Math.max(2, r * 0.22);
+ctx.beginPath(); ctx.moveTo(pos.x - r*0.3, pos.y - r*0.4); ctx.lineTo(pos.x - r*0.3 + step, pos.y); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(pos.x + r*0.3, pos.y - r*0.4); ctx.lineTo(pos.x + r*0.3 - step, pos.y); ctx.stroke();
+ctx.fillStyle = '#334155'; ctx.fillRect(pos.x - r*0.5, pos.y - r*1.1, r, r*0.75);
+ctx.fillStyle = '#f1f5f9'; ctx.beginPath(); ctx.arc(pos.x, pos.y - r*1.45, r*0.52, 0, Math.PI*2); ctx.fill();
+ctx.fillStyle = '#ef4444'; ctx.fillRect(pos.x - r*0.24, pos.y - r*1.5, r*0.14, r*0.12); ctx.fillRect(pos.x + r*0.1, pos.y - r*1.5, r*0.14, r*0.12);
+}
+// الطلقات والشظايا
+for (const b of state.bullets) {
+const pos = project(b.x, b.z, 18);
+ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(pos.x, pos.y, 6*pos.scale, 0, Math.PI*2); ctx.fill();
+}
+for (const pt of state.particles) {
+const pos = project(pt.x, pt.z, pt.y);
+ctx.fillStyle = pt.color; ctx.fillRect(pos.x - 4*pos.scale, pos.y - 4*pos.scale, 8*pos.scale, 8*pos.scale);
+}
+// البطل الواقعي (منظور خلفي)
+const outfit = OUTFITS.find(o => o.id === state.outfitId) || OUTFITS[0];
+const hero = project(state.player.x, state.player.z, 0);
+const swing = Math.sin(state.player.walkPhase) * 7;
+ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(hero.x, hero.y + 3, 22, 8, 0, 0, Math.PI*2); ctx.fill();
+ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 7;
+ctx.beginPath(); ctx.moveTo(hero.x - 7, hero.y - 18); ctx.lineTo(hero.x - 7 + swing, hero.y); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(hero.x + 7, hero.y - 18); ctx.lineTo(hero.x + 7 - swing, hero.y); ctx.stroke();
+ctx.fillStyle = outfit.accent; ctx.fillRect(hero.x - 14, hero.y - 48, 28, 24);
+ctx.fillStyle = outfit.primary; ctx.fillRect(hero.x - 19, hero.y - 45, 38, 30);
+ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(hero.x, hero.y - 59, 13, 0, Math.PI*2); ctx.fill();
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
